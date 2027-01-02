@@ -96,6 +96,8 @@ dialog .hist b{font-size:11px}dialog .cont{width:92px}dialog .cont button{width:
 .num{width:62px;border:1px solid var(--line);border-radius:10px;padding:8px;background:none;text-align:center;cursor:text}
 .jogada{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.jogada span{flex:1}.jogada .btn{padding:7px 10px;font-size:13px}
 .erro{background:#ffd5d5;color:#8c1a14;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+select.sel-minha{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:700}
+select.sel-minha option{background:var(--card);color:var(--tx)}
 </style>
 </head>
 <body>
@@ -124,27 +126,27 @@ const nomeC=id=>(S.cards.find(k=>k.id==id)||{}).n||"?";
 const FIXA=["minha","mostrou","concl","essa"];
 function ordem(){const o=(S.ordem||[]).filter(id=>id=="eu"||player(id));if(!o.includes("eu"))o.unshift("eu");S.players.forEach(p=>o.includes(p.id)||o.push(p.id));return S.ordem=o}
 function deduzir(){
-const mesa=ordem(),has={},not={},vi={},q={},v={},J=S.jogadas||(S.jogadas=[]);let erro=false,mudou=true,pistas=[];
+const mesa=ordem(),has={},not={},vi={},q={},v={},J=S.jogadas||(S.jogadas=[]);let erro=false,mudou=true,pistas=[],pq={};
 S.cards.forEach(k=>not[k.id]=new Set());
-const dar=(c,p)=>{if(!not[c]||has[c]==p)return;if(has[c]||not[c].has(p)){erro=true;return}has[c]=p;mudou=true};
-const negar=(c,p)=>{if(!not[c]||not[c].has(p))return;if(has[c]==p){erro=true;return}not[c].add(p);mudou=true};
-S.cards.forEach(k=>{const m=mark(k.id);if(m.t=="minha")dar(k.id,"eu");else if((m.t=="mostrou"||m.t=="concl")&&player(m.p[0])){dar(k.id,m.p[0]);if(m.t=="mostrou")vi[k.id]=1}else if(m.t=="essa")dar(k.id,"crime")});
-if(S.cards.some(k=>mark(k.id).t=="minha"))S.cards.forEach(k=>has[k.id]!="eu"&&negar(k.id,"eu"));
+const dar=(c,p,r)=>{if(!not[c]||has[c]==p)return;if(has[c]||not[c].has(p)){erro=true;return}has[c]=p;pq[c+"|"+p]=r;mudou=true};
+const negar=(c,p,r)=>{if(!not[c]||not[c].has(p))return;if(has[c]==p){erro=true;return}not[c].add(p);pq[c+"|"+p]=r;mudou=true};
+S.cards.forEach(k=>{const m=mark(k.id);if(m.t=="minha")dar(k.id,"eu","você marcou como sua carta");else if((m.t=="mostrou"||m.t=="concl")&&player(m.p[0])){dar(k.id,m.p[0],m.t=="mostrou"?"você marcou que te mostrou":"você marcou como concluído");if(m.t=="mostrou")vi[k.id]=1}else if(m.t=="essa")dar(k.id,"crime","você marcou É essa")});
+if(S.cards.some(k=>mark(k.id).t=="minha"))S.cards.forEach(k=>has[k.id]!="eu"&&negar(k.id,"eu","não está entre as suas cartas marcadas"));
 const soma=(o,c,p)=>{const x=o[c]||(o[c]={});x[p]=(x[p]||0)+1};
-J.forEach(j=>{
+J.forEach((j,num)=>{const J_="jogada "+(num+1);
 const i=mesa.indexOf(j.q);
-for(let n=1;n<mesa.length;n++){const p=mesa[(i+n)%mesa.length];if(p==j.v)break;j.c.forEach(c=>negar(c,p))}
+for(let n=1;n<mesa.length;n++){const p=mesa[(i+n)%mesa.length];if(p==j.v)break;j.c.forEach(c=>negar(c,p,"não mostrou nada na "+J_))}
 if(j.q!="eu")j.c.forEach(c=>{soma(q,c,j.q);if(j.v&&j.v!="eu")soma(v,c,j.v)});
-if(j.vi){dar(j.vi,j.v);vi[j.vi]=1}else if(j.v&&j.v!="eu")pistas.push(j)});
+if(j.vi){dar(j.vi,j.v,j.v=="eu"?"você mostrou na "+J_:"mostrou a você na "+J_);if(j.v!="eu")vi[j.vi]=1}else if(j.v&&j.v!="eu")pistas.push(j)});
 while(mudou){mudou=false;
-S.cards.forEach(k=>{const h=has[k.id];if(h)mesa.forEach(p=>p!=h&&negar(k.id,p))});
-pistas.forEach(j=>{if(j.c.some(c=>has[c]==j.v))return;const r=j.c.filter(c=>not[c]&&!has[c]&&!not[c].has(j.v));if(r.length==1)dar(r[0],j.v);else if(!r.length)erro=true});
-mesa.forEach(p=>{const max=(S.num||{})[p];if(!max)return;const tidas=S.cards.filter(k=>has[k.id]==p).length;if(tidas>max)erro=true;if(tidas>=max)S.cards.forEach(k=>has[k.id]!=p&&negar(k.id,p))});
+S.cards.forEach(k=>{const h=has[k.id];if(h)mesa.forEach(p=>p!=h&&negar(k.id,p,h=="crime"?"é a carta do crime":"a carta está com "+(h=="eu"?"você":nomeDe(h))))});
+pistas.forEach(j=>{if(j.c.some(c=>has[c]==j.v))return;const r=j.c.filter(c=>not[c]&&!has[c]&&!not[c].has(j.v));if(r.length==1)dar(r[0],j.v,"mostrou uma carta na jogada "+(J.indexOf(j)+1)+" e não tem "+j.c.filter(c=>c!=r[0]).map(nomeC).join(" nem "));else if(!r.length)erro=true});
+mesa.forEach(p=>{const max=(S.num||{})[p];if(!max)return;const tidas=S.cards.filter(k=>has[k.id]==p).length;if(tidas>max)erro=true;if(tidas>=max)S.cards.forEach(k=>has[k.id]!=p&&negar(k.id,p,"as "+max+" cartas desse jogador já são conhecidas"))});
 [0,1,2].forEach(c=>{if(S.cards.some(k=>k.c==c&&has[k.id]=="crime"))return;const cat=S.cards.filter(k=>k.c==c),livres=cat.filter(k=>!has[k.id]);
 const ninguem=S.players.length?livres.filter(k=>mesa.every(p=>not[k.id].has(p))):[];
-if(ninguem.length>1)erro=true;else if(ninguem.length)dar(ninguem[0].id,"crime");else if(livres.length==1)dar(livres[0].id,"crime")})}
+if(ninguem.length>1)erro=true;else if(ninguem.length)dar(ninguem[0].id,"crime","nenhum jogador tem essa carta");else if(livres.length==1)dar(livres[0].id,"crime","é a única que sobrou na categoria")})}
 const abertas=pistas.filter(j=>!j.c.some(c=>has[c]==j.v)).map(j=>({p:j.v,c:j.c.filter(c=>not[c]&&!has[c]&&!not[c].has(j.v))}));
-return{has,not,vi,q,v,abertas,erro}}
+return{has,not,vi,q,v,abertas,erro,pq}}
 let D;
 const junta=(a,b)=>{const o={...a};for(const p in b)o[p]=(o[p]||0)+b[p];return o};
 function efetiva(id){const m=mark(id),h=D.has[id];let b=m;
@@ -179,76 +181,14 @@ if(!tem(sel))sel=S.players[0].id;
 if(f.q!="eu"&&!tem(f.q))f.q="";if(f.v!="eu"&&!tem(f.v))f.v="";
 const op=(v,t,a)=>`<option value="${esc(v)}" ${a==v?"selected":""}>${esc(t)}</option>`;
 const gente=(k,vazio,eu)=>`<select data-f="${k}" aria-label="${vazio}">${op("",vazio,f[k])}${eu?op("eu","Eu",f[k]):""}${S.players.map(p=>op(p.id,p.name,f[k])).join("")}</select>`;
-const carta=c=>`<select data-f="c${c}" aria-label="${CATS[c]}">${op("",["Pessoa","Arma","Local"][c],f["c"+c])}${S.cards.filter(k=>k.c==c).map(k=>op(k.id,k.n,f["c"+c])).join("")}</select>`;
+const minha=id=>(S.m[id]||{}).t=="minha";
+const carta=c=>`<select data-f="c${c}" class="${minha(f["c"+c])?"sel-minha":""}" aria-label="${CATS[c]}">${op("",["Pessoa","Arma","Local"][c],f["c"+c])}${S.cards.filter(k=>k.c==c).map(k=>op(k.id,minha(k.id)?"★ "+k.n+" (minha)":k.n,f["c"+c])).join("")}</select>`;
 const minhas=[0,1,2].map(c=>S.cards.find(k=>k.id==f["c"+c])).filter(Boolean);
 const lista=(t,l)=>`<h3>${t}</h3>${l.length?`<ul>${l.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:'<p class="hint">Nada ainda.</p>'}`;
 const ou=a=>a.length>1?a.slice(0,-1).join(", ")+" ou "+a[a.length-1]:a[0];
-const tidas=S.cards.filter(k=>D.has[k.id]==sel).map(k=>k.n+(D.vi[k.id]?" (vi)":""));
+const tidas=S.cards.filter(k=>D.has[k.id]==sel).map(k=>k.n+(D.vi[k.id]?" (vi)":"")+" — "+D.pq[k.id+"|"+sel]);
 const pistas=[...new Set(D.abertas.filter(a=>a.p==sel&&a.c.length).map(a=>"tem "+ou(a.c.map(nomeC))))];
-const nao=S.cards.filter(k=>D.not[k.id].has(sel)).map(k=>k.n);
-const suspeitas=S.cards.map(k=>{const m=efetiva(k.id);if(!suspeito(m,sel))return"";const d=[m.q[sel]?"perguntou ×"+m.q[sel]:"",m.v[sel]?"mostrou ×"+m.v[sel]:""].filter(Boolean).join(", ");return k.n+(d?" ("+d+")":"")}).filter(Boolean);
-const historico=S.jogadas.map((j,i)=>`<div class="jogada"><span><b>${esc(nomeDe(j.q))}</b> perguntou ${j.c.map(c=>esc(nomeC(c))).join(", ")}. ${j.v?`<b>${esc(nomeDe(j.v))}</b> mostrou${j.vi?" "+esc(nomeC(j.vi)):""}`:"Ninguém mostrou"}.</span><button class="btn ghost" data-rm="${i}">Remover</button></div>`).reverse().join("");
-if(view=="jogadas"){$("app").innerHTML=`<h1>Jogadas</h1>${D.erro?'<div class="erro" role="alert">Há marcações que se contradizem. Confira o histórico, a ordem da mesa e o nº de cartas.</div>':""}<div class="box solo jg"><h3>Anotar jogada</h3>${gente("q","Quem perguntou?",true)}${[0,1,2].map(carta).join("")}${gente("v","Quem mostrou? (ninguém)",f.q!="eu")}
-${f.q=="eu"&&f.v?`<select data-f="vi" aria-label="Carta mostrada">${op("","Qual carta você viu?",f.vi)}${minhas.map(k=>op(k.id,k.n,f.vi)).join("")}</select>`:""}
-<button class="btn full" data-act="jogada">Anotar</button><p class="hint" role="status">${aviso}</p></div>
-<div class="box solo jg" style="margin-top:12px"><h3>Histórico de jogadas</h3>${historico||'<p class="hint">Nenhuma jogada anotada.</p>'}</div>`;return}
-const achadas=S.cards.filter(k=>{const h=D.has[k.id],m=mark(k.id);return h&&h!="eu"&&!D.vi[k.id]&&!FIXA.includes(m.t)}).map(k=>D.has[k.id]=="crime"?"Carta do crime: "+k.n:nomeDe(D.has[k.id])+" tem "+k.n);
-const mesa=ordem(),passou={};
-S.jogadas.forEach(j=>{const i=mesa.indexOf(j.q);for(let n=1;n<mesa.length;n++){const p=mesa[(i+n)%mesa.length];if(p==j.v)break;if(p!="eu")j.c.forEach(c=>(passou[p]||(passou[p]=new Set())).add(c))}});
-const semCarta=S.players.filter(p=>passou[p.id]).map(p=>p.name+": "+[...passou[p.id]].map(nomeC).join(", "));
-$("app").innerHTML=`<h1>Por jogador</h1>${D.erro?'<div class="erro" role="alert">Há marcações que se contradizem. Confira o histórico, a ordem da mesa e o nº de cartas.</div>':""}<div class="box solo jg"><h3>Deduções</h3>${lista("Descobertas",achadas)}${lista("Não tem",semCarta)}</div>
-<div class="box solo jg" style="margin-top:12px"><div class="opts nomes">${S.players.map(p=>`<button data-ver="${p.id}" class="${sel==p.id?"on":""}" style="background:var(--card)">${chip(p.id)}</button>`).join("")}</div>
-${lista("Confirmado",tidas)}${lista("Pistas abertas",pistas)}${lista("Não tem",nao.length?[nao.join(", ")]:[])}${lista("Suspeita",suspeitas)}</div>`}
-function jogada(){
-const ids=[f.c0,f.c1,f.c2].filter(id=>S.cards.some(k=>k.id==id)),eu=f.q=="eu";
-if(!f.q||ids.length<3||(f.q==f.v)){aviso="Escolha quem perguntou, as 3 cartas e um mostrador diferente.";return}
-if(eu&&f.v&&!ids.includes(f.vi)){aviso="Escolha a carta que você viu.";return}
-S.jogadas.push({q:f.q,c:ids,v:f.v||"",vi:eu&&f.v?f.vi:""});
-f={};aviso="Jogada anotada."}
-document.addEventListener("change",e=>{const id=e.target.dataset.num;if(id){const n=Math.floor(+e.target.value);S.num=S.num||{};if(n>0)S.num[id]=n;else delete S.num[id];save();return}
-const k=e.target.dataset.f;if(!k)return;f[k]=e.target.value;aviso="";render()});
-function sheet(){
-const k=S.cards.find(x=>x.id==cur),m=mark(cur);
-const b=(attr,v,l,on)=>`<button ${attr}="${v}" aria-pressed="${on}" class="${on?"on":""}">${l}</button>`;
-$("dlg").innerHTML=`<button class="x" data-act="close" aria-label="Fechar">✕</button><h2>${esc(k.n)}</h2><h3>O que marcar</h3><div class="opts">${Object.entries(TIPOS).map(([v,l])=>b("data-tipo",v,l,tipo==v)).join("")}</div>
-${["minha","essa","talvez"].includes(tipo)?"":S.players.length?`<h3>${tipo=="sus"?"Quem pode ter (um ou mais)":tipo=="mostrou"?"Quem me mostrou":"Com quem está"}</h3><div class="opts">${S.players.map(p=>b("data-p",p.id,esc(p.name),m.t==tipo&&m.p.includes(p.id))).join("")}</div>`:'<p class="hint">Cadastre os jogadores na aba Jogadores.</p>'}
-${S.players.length?`<h3>Quantas vezes</h3><div class="hist"><span></span><b>Perguntou</b><b>Mostrou?</b></div>${S.players.map(p=>`<div class="hist">${chip(p.id)}${cont(m,"q",p.id,"perguntou")}${cont(m,"v",p.id,"mostrou")}</div>`).join("")}`:""}
-<div class="pe"><div class="linha"><button class="btn" data-act="close">Concluir</button><button class="btn ghost" data-act="limpar">Limpar marcação</button></div><button class="excluir" data-act="delc">Excluir esta carta</button></div>`}
-document.addEventListener("click",e=>{
-const t=e.target.closest("button,input[type=checkbox]");if(!t)return;const d=t.dataset;
-if(d.view){view=d.view;aviso=""}
-else if(d.ver)sel=d.ver;
-else if(d.act=="jogada")jogada();
-else if(d.rm){S.jogadas.splice(+d.rm,1);aviso="Jogada removida."}
-else if(d.mine)Object.assign(mark(d.mine),{t:t.checked?"minha":"",p:[]});
-else if(d.open){cur=d.open;tipo=mark(cur).t||"sus";sheet();$("dlg").showModal();return}
-else if(d.tipo){const m=mark(cur);tipo=d.tipo;
-if(["minha","essa","talvez"].includes(tipo)){m.t=tipo;m.p=[];$("dlg").close();render();return}
-else if(["minha","essa","talvez"].includes(m.t)){m.t="";m.p=[]}
-else if(m.p.length){m.t=tipo;if(tipo!="sus")m.p=m.p.length==1?m.p:[];if(!m.p.length)m.t=""}
-sheet()}
-else if(d.p){const m=mark(cur),v=d.p,tinha=m.t==tipo&&m.p.includes(v);
-if(tipo=="sus"){const base=m.t=="sus"?m.p:[];m.p=tinha?base.filter(x=>x!=v):[...base,v]}else m.p=tinha?[]:[v];
-m.t=m.p.length?tipo:"";const y=$("dlg").scrollTop;sheet();$("dlg").scrollTop=y}
-else if(d.h){const m=mark(cur),o=m[d.h]||(m[d.h]={}),n=(o[d.who]||0)+ +d.n;if(n>0)o[d.who]=n;else delete o[d.who];const y=$("dlg").scrollTop;sheet();$("dlg").scrollTop=y}
-else if(d.del){if(t.textContent!="Confirmar"){t.textContent="Confirmar";return}S.players=S.players.filter(p=>p.id!=d.del);S.jogadas=S.jogadas.filter(j=>j.q!=d.del&&j.v!=d.del);if(S.num)delete S.num[d.del];for(const m of Object.values(S.m)){m.p=m.p.filter(x=>x!=d.del);if(!m.p.length&&!["minha","essa","talvez"].includes(m.t))m.t="";if(m.q)delete m.q[d.del];if(m.v)delete m.v[d.del]}}
-else if(d.act=="addp"){const n=$("nome").value.trim();if(!n)return;S.players.push({id:"p"+Date.now(),name:n,color:$("cor").value})}
-else if(d.act=="addc"){const n=$("carta").value.trim(),c=+$("ncat").value;if(!n)return;S.cards.push({id:"x"+Date.now(),c,n});render();$("ncat").value=c;$("ok").textContent=n+" adicionada em "+CATS[c];return}
-else if(d.act=="limpar"){S.m[cur]={t:"",p:[]};tipo="sus";sheet()}
-else if(d.act=="close")$("dlg").close();
-else if(d.act=="delc"){if(t.textContent!="Confirmar exclusão"){t.textContent="Confirmar exclusão";return}S.cards=S.cards.filter(x=>x.id!=cur);delete S.m[cur];S.jogadas=S.jogadas.filter(j=>!j.c.includes(cur));$("dlg").close()}
-else if(d.act=="reset"){if(t.textContent!="Confirmar: limpar tudo"){t.textContent="Confirmar: limpar tudo";return}S.m={};S.notas="";S.jogadas=[];delete S.undo;f={};view="notas"}
-else return;
-render()});
-$("dlg").addEventListener("close",render);
-document.addEventListener("keydown",e=>{if(e.key!="Enter")return;if(e.target.matches("input[type=text]"))e.target.nextElementSibling.click()});
-document.addEventListener("input",e=>{if(e.target.id=="geral"){S.notas=e.target.value;save()}});
-let arr=null;
-document.addEventListener("pointerdown",e=>{const a=e.target.closest(".alca");if(!a)return;e.preventDefault();arr=a.closest(".jogador");arr.classList.add("arrasta")});
-document.addEventListener("pointermove",e=>{if(!arr)return;for(const o of arr.parentNode.querySelectorAll(".jogador")){if(o==arr)continue;const b=o.getBoundingClientRect();if(e.clientY>b.top&&e.clientY<b.bottom){e.clientY<b.top+b.height/2?o.before(arr):o.after(arr);break}}});
-const solta=()=>{if(!arr)return;const ids=[...arr.parentNode.querySelectorAll(".jogador")].map(x=>x.dataset.id);S.ordem=ids;S.players.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));arr=null;render()};
-document.addEventListener("pointerup",solta);document.addEventListener("pointercancel",solta);
-render();
-</script>
-</body>
-</html>
+const grupos={};S.cards.filter(k=>D.not[k.id].has(sel)).forEach(k=>(grupos[D.pq[k.id+"|"+sel]]||(grupos[D.pq[k.id+"|"+sel]]=[])).push(k.n));
+const nao=Object.entries(grupos).map(([r,c])=>c.join(", ")+" — "+r);
+const mostrei=S.jogadas.map((j,i)=>j.q==sel&&j.v=="eu"&&j.vi?nomeC(j.vi)+" (jogada "+(i+1)+")":"").filter(Boolean);
+const suspeitas=S.cards.map(k=>{const m=efetiva(k.id);if(!suspeito(m,sel))return"";const d=[m.q[sel]?"perguntou ×"+m.q
